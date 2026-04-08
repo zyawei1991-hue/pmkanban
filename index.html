@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PMKanban 全景项目管理看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --primary: #667eea;
+            --primary-dark: #764ba2;
+            --success: #28a745;
+            --warning: #ffc107;
+            --danger: #dc3545;
+            --info: #007bff;
+            --gray: #6c757d;
+            --bg-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        body {
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: var(--bg-gradient);
+            padding: 20px;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+        
+        .container { max-width: 1600px; margin: 0 auto; }
+        
+        h1 {
+            color: white; text-align: center; font-size: 2.4em;
+            margin-bottom: 6px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .subtitle {
+            color: rgba(255,255,255,0.85); text-align: center;
+            margin-bottom: 16px; font-size: 0.95em;
+        }
+
+        /* ========== 移动端标题适配 ========== */
+        @media (max-width: 640px) {
+            h1 { font-size: 1.6em; margin-bottom: 4px; }
+            .subtitle { font-size: 0.85em; margin-bottom: 12px; }
+            body { padding: 12px; }
+        }
+
+        /* 环境信息卡片 */
+        .env-section {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        
+        @media (max-width: 768px) {
+            .env-section { grid-template-columns: 1fr; gap: 12px; }
+        }
+        
+        .env-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        
+        @media (max-width: 640px) {
+            .env-card { padding: 14px; border-radius: 10px; }
+        }
+        
+        .env-card.test { border-left: 4px solid var(--success); }
+        .env-card.prod { border-left: 4px solid var(--danger); }
+        
+        .env-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        
+        @media (max-width: 640px) {
+            .env-header { margin-bottom: 10px; }
+        }
+        
+        .env-title {
+            font-size: 1.1em;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        @media (max-width: 640px) {
+            .env-title { font-size: 1em; gap: 6px; }
+        }
+        
+        .env-status {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8em;
+            font-weight: 600;
+        }
+        
+        .env-status.running { background: #d4edda; color: #155724; }
+        .env-status.stopped { background: #f8d7da; color: #721c24; }
+        
+        .env-url {
+            font-family: monospace;
+            font-size: 0.9em;
+            color: var(--primary);
+            background: #f8f9fa;
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            word-break: break-all;
+        }
+        
+        @media (max-width: 640px) {
+            .env-url { font-size: 0.8em; padding: 6px 10px; }
+        }
+        
+        .env-url a { color: var(--primary); text-decoration: none; }
+        .env-url a:hover { text-decoration: underline; }
+
+        /* 工具栏 */
+        .toolbar {
+            display: flex; justify-content: center; gap: 12px;
+            margin-bottom: 20px; flex-wrap: wrap;
+        }
+        
+        @media (max-width: 640px) {
+            .toolbar { 
+                gap: 8px; 
+                margin-bottom: 16px;
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .toolbar .btn { width: 100%; }
+        }
+        
+        .btn {
+            padding: 9px 22px; border: none; border-radius: 25px;
+            cursor: pointer; font-size: 0.95em; font-weight: 600;
+            transition: all 0.25s ease;
+            white-space: nowrap;
+        }
+        
+        @media (max-width: 640px) {
+            .btn { padding: 10px 16px; font-size: 0.9em; }
+        }
+        
+        .btn-white { background: white; color: var(--primary); }
+        .btn-white:hover { background: #f0f0f0; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.25); }
+        .btn-green { background: var(--success); color: white; }
+        .btn-green:hover { background: #218838; transform: translateY(-2px); }
+        .btn-blue { background: var(--info); color: white; }
+        .btn-blue:hover { background: #0069d9; transform: translateY(-2px); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-danger:hover { background: #c82333; }
+        .btn-sm { padding: 5px 14px; font-size: 0.85em; }
+        
+        @media (max-width: 640px) {
+            .btn-sm { padding: 6px 12px; font-size: 0.8em; }
+        }
+
+        /* 卡片 */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            gap: 20px; margin-bottom: 20px;
+        }
+        
+        @media (max-width: 640px) {
+            .grid { grid-template-columns: 1fr; gap: 12px; margin-bottom: 16px; }
+        }
+        
+        .card {
+            background: white; border-radius: 15px; padding: 22px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+        }
+        
+        @media (max-width: 640px) {
+            .card { padding: 16px; border-radius: 12px; }
+        }
+        
+        .card.full-width { grid-column: 1 / -1; }
+        
+        .card-title {
+            font-size: 1.2em; color: #333; margin-bottom: 15px;
+            padding-bottom: 10px; border-bottom: 3px solid var(--primary);
+            display: flex; align-items: center; gap: 8px;
+            flex-wrap: wrap;
+        }
+        
+        @media (max-width: 640px) {
+            .card-title { 
+                font-size: 1.1em; 
+                margin-bottom: 12px;
+                padding-bottom: 8px;
+            }
+        }
+        
+        .card-title .icon { font-size: 1.3em; }
+
+        /* ========== 需求池样式 ========== */
+        .backlog-section { margin-bottom: 20px; }
+        
+        .backlog-filters {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+        
+        @media (max-width: 640px) {
+            .backlog-filters { 
+                gap: 8px; 
+                margin-bottom: 12px;
+            }
+        }
+        
+        .filter-btn {
+            padding: 6px 16px;
+            border: 1px solid #dee2e6;
+            background: white;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.85em;
+            transition: all 0.2s;
+        }
+        
+        @media (max-width: 640px) {
+            .filter-btn { padding: 8px 14px; font-size: 0.85em; }
+        }
+        
+        .filter-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        
+        .backlog-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-height: 100px;
+        }
+        
+        .backlog-item {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 16px;
+            border-left: 4px solid #dee2e6;
+            transition: all 0.2s;
+            cursor: grab;
+            position: relative;
+        }
+        
+        @media (max-width: 640px) {
+            .backlog-item { padding: 14px; }
+        }
+        
+        .backlog-item:hover {
+            background: #e9ecef;
+            transform: translateX(4px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        
+        .backlog-item.dragging {
+            opacity: 0.5;
+            cursor: grabbing;
+        }
+        
+        .backlog-item.bug { border-left-color: var(--danger); }
+        .backlog-item.feature { border-left-color: var(--info); }
+        
+        .backlog-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 8px;
+            gap: 10px;
+        }
+        
+        @media (max-width: 640px) {
+            .backlog-header { flex-direction: column; gap: 6px; }
+        }
+        
+        .backlog-title {
+            font-weight: 600;
+            color: #333;
+            font-size: 1em;
+            flex: 1;
+            line-height: 1.4;
+        }
+        
+        .backlog-actions {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        
+        @media (max-width: 640px) {
+            .backlog-actions { width: 100%; justify-content: flex-end; }
+        }
+        
+        .backlog-type {
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: 600;
+        }
+        
+        .backlog-type.bug { background: #fde8e8; color: #c82333; }
+        .backlog-type.feature { background: #e8f4fd; color: #004085; }
+        
+        .backlog-desc {
+            color: #666;
+            font-size: 0.9em;
+            margin-bottom: 10px;
+            line-height: 1.5;
+        }
+        
+        .backlog-meta {
+            display: flex;
+            gap: 12px;
+            font-size: 0.8em;
+            color: #888;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        
+        .priority-high { color: var(--danger); font-weight: 600; }
+        .priority-medium { color: var(--warning); font-weight: 600; }
+        .priority-low { color: var(--success); font-weight: 600; }
+        
+        /* 需求池图片 */
+        .backlog-images {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .backlog-image {
+            width: 80px;
+            height: 80px;
+            border-radius: 8px;
+            object-fit: cover;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+        }
+        
+        .backlog-image:hover {
+            border-color: var(--primary);
+            transform: scale(1.05);
+        }
+        
+        @media (max-width: 640px) {
+            .backlog-image { width: 70px; height: 70px; }
+        }
+
+        /* 添加需求表单 */
+        .add-backlog-form {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 15px;
+        }
+        
+        @media (max-width: 640px) {
+            .add-backlog-form { padding: 16px; margin-top: 12px; }
+        }
+        
+        .form-group { margin-bottom: 15px; }
+        
+        @media (max-width: 640px) {
+            .form-group { margin-bottom: 12px; }
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 500;
+            color: #555;
+            font-size: 0.9em;
+        }
+        
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            font-size: 0.95em;
+            font-family: inherit;
+        }
+        
+        @media (max-width: 640px) {
+            .form-group input,
+            .form-group textarea,
+            .form-group select {
+                padding: 12px;
+                font-size: 16px; /* 防止iOS缩放 */
+            }
+        }
+        
+        .form-group textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+        
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        
+        @media (max-width: 640px) {
+            .form-row { grid-template-columns: 1fr; gap: 12px; }
+        }
+        
+        /* 图片上传区域 */
+        .image-upload-area {
+            border: 2px dashed #dee2e6;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: white;
+        }
+        
+        .image-upload-area:hover {
+            border-color: var(--primary);
+            background: #f8f9ff;
+        }
+        
+        .image-upload-area.dragover {
+            border-color: var(--primary);
+            background: #e8ecff;
+        }
+        
+        .image-upload-icon {
+            font-size: 2em;
+            margin-bottom: 8px;
+        }
+        
+        .image-upload-text {
+            color: #666;
+            font-size: 0.9em;
+        }
+        
+        .image-preview-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        @media (max-width: 640px) {
+            .image-preview-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+        
+        .image-preview-item {
+            position: relative;
+            aspect-ratio: 1;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        .image-preview-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        .image-preview-remove {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 24px;
+            height: 24px;
+            background: rgba(220, 53, 69, 0.9);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 模块进度 */
+        .module-progress-item { margin-bottom: 16px; }
+        .module-progress-header { display: flex; justify-content: space-between; margin-bottom: 6px; }
+        .module-progress-name { font-weight: 600; color: #333; font-size: 0.95em; }
+        .module-progress-pct { font-weight: 700; color: var(--primary); }
+        .progress-bar { height: 11px; background: #e9ecef; border-radius: 6px; overflow: hidden; }
+        .progress-fill { height: 100%; border-radius: 6px; transition: width 0.5s ease; }
+        .progress-complete { background: linear-gradient(90deg,var(--success),#20c997); }
+        .progress-partial { background: linear-gradient(90deg,var(--warning),#fd7e14); }
+        .progress-todo { background: linear-gradient(90deg,var(--danger),#c82333); }
+
+        /* ========== 看板样式（移动端优化） ========== */
+        .kanban-board {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-top: 16px;
+        }
+        
+        @media (max-width: 1200px) { 
+            .kanban-board { grid-template-columns: repeat(2, 1fr); } 
+        }
+        
+        @media (max-width: 768px) { 
+            .kanban-board { 
+                grid-template-columns: 1fr;
+                gap: 12px;
+            } 
+        }
+        
+        .kanban-col {
+            background: #f4f5f7; border-radius: 12px; padding: 14px;
+            min-height: 200px;
+        }
+        
+        @media (max-width: 768px) {
+            .kanban-col { 
+                min-height: 150px;
+                padding: 12px;
+            }
+        }
+        
+        .kanban-col-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 12px;
+        }
+        
+        .kanban-col-title {
+            font-weight: 700; font-size: 0.95em; padding: 5px 12px;
+            border-radius: 20px; color: white;
+        }
+        
+        .col-todo .kanban-col-title { background: var(--gray); }
+        .col-progress .kanban-col-title { background: #fd7e14; }
+        .col-review .kanban-col-title { background: var(--info); }
+        .col-done .kanban-col-title { background: var(--success); }
+        
+        .kanban-count {
+            background: white; color: #666; font-size: 0.8em; font-weight: 700;
+            padding: 2px 8px; border-radius: 12px;
+        }
+        
+        .kanban-cards { min-height: 100px; }
+        
+        @media (max-width: 768px) {
+            .kanban-cards { 
+                min-height: 80px;
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+                gap: 10px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .kanban-cards {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .kanban-card {
+            background: white; border-radius: 9px; padding: 12px;
+            margin-bottom: 10px; cursor: grab; box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+            transition: all 0.2s ease; border-left: 4px solid transparent;
+            position: relative;
+        }
+        
+        @media (max-width: 768px) {
+            .kanban-card { margin-bottom: 0; }
+        }
+        
+        .kanban-card:hover { box-shadow: 0 5px 15px rgba(0,0,0,0.18); transform: translateY(-2px); }
+        .kanban-card.dragging { opacity: 0.4; }
+        .card-priority-high { border-left-color: var(--danger); }
+        .card-priority-medium { border-left-color: var(--warning); }
+        .card-priority-low { border-left-color: var(--success); }
+        
+        .kanban-card-title { 
+            font-weight: 600; color: #333; font-size: 0.92em; margin-bottom: 6px;
+            line-height: 1.4;
+        }
+        
+        .kanban-card-meta {
+            display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+            font-size: 0.78em;
+        }
+        
+        .tag-assignee {
+            padding: 2px 8px; border-radius: 10px; color: white; font-weight: 600;
+        }
+        .tag-zhang { background: var(--primary); }
+        .tag-he { background: #fd7e14; }
+
+        /* 空状态 */
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #888;
+        }
+        
+        @media (max-width: 640px) {
+            .empty-state { padding: 30px 20px; }
+        }
+
+        /* 加载状态 */
+        .loading {
+            text-align: center;
+            padding: 60px;
+            color: white;
+        }
+        
+        @media (max-width: 640px) {
+            .loading { padding: 40px 20px; }
+        }
+        
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* 提示消息 */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 0.9em;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s;
+            max-width: 90vw;
+            text-align: center;
+        }
+        
+        @media (max-width: 640px) {
+            .toast { 
+                bottom: 20px; 
+                padding: 12px 20px;
+                font-size: 0.9em;
+            }
+        }
+        
+        .toast.show { opacity: 1; }
+        .toast.success { background: var(--success); }
+        .toast.error { background: var(--danger); }
+
+        /* ========== 图片预览弹窗 ========== */
+        .image-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .image-modal.show { display: flex; }
+        
+        .image-modal img {
+            max-width: 100%;
+            max-height: 90vh;
+            border-radius: 8px;
+        }
+        
+        .image-modal-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            font-size: 24px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* ========== 拖拽提示 ========== */
+        .drag-hint {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 0.85em;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        @media (max-width: 640px) {
+            .drag-hint {
+                padding: 12px;
+                font-size: 0.85em;
+            }
+        }
+
+        /* ========== 移动端操作按钮 ========== */
+        .mobile-actions {
+            display: none;
+        }
+        
+        @media (max-width: 768px) {
+            .mobile-actions {
+                display: flex;
+                gap: 8px;
+                margin-top: 10px;
+            }
+            
+            .mobile-actions .btn {
+                flex: 1;
+                padding: 8px;
+                font-size: 0.8em;
+            }
+        }
+
+        /* ========== 需求池批量操作 ========== */
+        .backlog-batch-actions {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            padding: 12px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            flex-wrap: wrap;
+        }
+        
+        @media (max-width: 640px) {
+            .backlog-batch-actions {
+                gap: 8px;
+                padding: 10px;
+            }
+        }
+
+        /* ========== 响应式看板卡片（横向滚动） ========== */
+        @media (max-width: 768px) {
+            .kanban-horizontal-scroll {
+                display: flex;
+                overflow-x: auto;
+                gap: 12px;
+                padding-bottom: 10px;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+            }
+            
+            .kanban-horizontal-scroll::-webkit-scrollbar {
+                display: none;
+            }
+            
+            .kanban-horizontal-scroll .kanban-col {
+                min-width: 300px;
+                flex-shrink: 0;
+            }
+        }
+
+        /* ========== 项目架构模块 ========== */
+        .arch-section { margin-bottom: 20px; }
+        
+        .arch-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+        }
+        
+        @media (max-width: 768px) {
+            .arch-grid { grid-template-columns: 1fr; gap: 12px; }
+        }
+        
+        .arch-card {
+            background: white;
+            border-radius: 12px;
+            padding: 18px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            border-top: 4px solid var(--primary);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .arch-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.15);
+        }
+        
+        .arch-card.frontend { border-top-color: #4CAF50; }
+        .arch-card.backend { border-top-color: #2196F3; }
+        .arch-card.infra { border-top-color: #FF9800; }
+        .arch-card.data { border-top-color: #9C27B0; }
+        .arch-card.deploy { border-top-color: #607D8B; }
+        .arch-card.team { border-top-color: #E91E63; }
+        
+        .arch-card-title {
+            font-weight: 700;
+            font-size: 1em;
+            margin-bottom: 8px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .arch-card-content {
+            font-size: 0.85em;
+            color: #666;
+            line-height: 1.5;
+        }
+        
+        .arch-card-content ul {
+            margin: 6px 0 0 18px;
+            padding: 0;
+        }
+        
+        .arch-card-content li {
+            margin-bottom: 3px;
+        }
+
+        @media (max-width: 640px) {
+            .arch-card { padding: 14px; }
+            .arch-card-title { font-size: 0.95em; }
+            .arch-card-content { font-size: 0.83em; }
+        }
+
+        /* ========== 时间轴模块 ========== */
+        .timeline-section { margin-bottom: 20px; }
+        
+        .timeline-list {
+            position: relative;
+            padding-left: 30px;
+        }
+        
+        .timeline-list::before {
+            content: '';
+            position: absolute;
+            left: 11px;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: linear-gradient(to bottom, var(--primary), var(--primary-dark));
+            border-radius: 2px;
+        }
+        
+        .timeline-item {
+            position: relative;
+            padding: 14px 20px;
+            background: white;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+            transition: all 0.2s;
+        }
+        
+        .timeline-item:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+            transform: translateX(4px);
+        }
+        
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -24px;
+            top: 22px;
+            width: 12px;
+            height: 12px;
+            background: var(--primary);
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 0 2px var(--primary);
+            z-index: 1;
+        }
+        
+        .timeline-item.past::before { background: var(--success); box-shadow: 0 0 0 2px var(--success); }
+        .timeline-item.future::before { background: var(--warning); box-shadow: 0 0 0 2px var(--warning); }
+        
+        .timeline-date {
+            font-size: 0.82em;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 4px;
+        }
+        
+        .timeline-event {
+            font-size: 0.9em;
+            color: #333;
+            font-weight: 500;
+        }
+        
+        .timeline-item.past .timeline-date { color: var(--success); }
+        .timeline-item.future .timeline-date { color: var(--warning); }
+        .timeline-item.future { opacity: 0.85; border-left: 3px solid var(--warning); }
+        .timeline-item.past { border-left: 3px solid var(--success); }
+
+        @media (max-width: 640px) {
+            .timeline-item { padding: 12px 14px; }
+            .timeline-date { font-size: 0.8em; }
+            .timeline-event { font-size: 0.85em; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 标题 -->
+        <h1>📊 PMKanban 全景项目管理看板</h1>
+        <p class="subtitle">DigiVita 项目 · 实时进度 · 任务分配 · 需求管理</p>
+
+        <!-- 加载状态 -->
+        <div id="loading" class="loading">
+            <div class="loading-spinner"></div>
+            <p>加载中...</p>
+        </div>
+
+        <!-- 主内容 -->
+        <div id="content" style="display:none;">
+            <!-- 环境信息 -->
+            <div class="env-section">
+                <div class="env-card test">
+                    <div class="env-header">
+                        <div class="env-title">
+                            <span>🧪</span>
+                            <span id="test-name">测试环境</span>
+                        </div>
+                        <span class="env-status running" id="test-status">运行中</span>
+                    </div>
+                    <div class="env-url">
+                        前端: <a id="test-url" href="#" target="_blank">-</a>
+                    </div>
+                    <div class="env-url">
+                        API: <a id="test-api" href="#" target="_blank">-</a>
+                    </div>
+                    <p style="color:#666;font-size:0.85em;margin-top:8px;" id="test-desc">开发测试使用</p>
+                </div>
+                <div class="env-card prod">
+                    <div class="env-header">
+                        <div class="env-title">
+                            <span>🚀</span>
+                            <span id="prod-name">生产环境</span>
+                        </div>
+                        <span class="env-status running" id="prod-status">运行中</span>
+                    </div>
+                    <div class="env-url">
+                        前端: <a id="prod-url" href="#" target="_blank">-</a>
+                    </div>
+                    <div class="env-url">
+                        API: <a id="prod-api" href="#" target="_blank">-</a>
+                    </div>
+                    <p style="color:#666;font-size:0.85em;margin-top:8px;" id="prod-desc">正式线上环境</p>
+                </div>
+            </div>
+
+            <!-- 工具栏 -->
+            <div class="toolbar">
+                <button class="btn btn-white" onclick="refreshData()">🔄 刷新</button>
+                <button class="btn btn-blue" onclick="showAddBacklog()">➕ 提需求</button>
+                <button class="btn btn-green" onclick="saveChanges()">💾 保存</button>
+            </div>
+
+            <!-- 需求池 -->
+            <div class="card full-width backlog-section">
+                <div class="card-title">
+                    <span class="icon">📋</span>
+                    需求池 & Bug 列表
+                    <span style="margin-left:auto;font-size:0.8em;color:#888;" id="backlog-count"></span>
+                </div>
+                
+                <!-- 拖拽提示 -->
+                <div class="drag-hint">
+                    <span>💡</span>
+                    <span>提示：长按需求项可拖拽到下方任务看板的对应列中</span>
+                </div>
+                
+                <div class="backlog-filters">
+                    <button class="filter-btn active" onclick="filterBacklog('all')">全部</button>
+                    <button class="filter-btn" onclick="filterBacklog('bug')">🐛 Bug</button>
+                    <button class="filter-btn" onclick="filterBacklog('feature')">✨ 需求</button>
+                    <button class="filter-btn" onclick="filterBacklog('high')">🔴 高优</button>
+                </div>
+                
+                <div class="backlog-list" id="backlog-list">
+                    <!-- 动态渲染 -->
+                </div>
+
+                <!-- 添加需求表单 -->
+                <div class="add-backlog-form" id="add-backlog-form" style="display:none;">
+                    <h4 style="margin-bottom:15px;">添加新需求/Bug</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>类型</label>
+                            <select id="backlog-type">
+                                <option value="feature">✨ 新需求</option>
+                                <option value="bug">🐛 Bug</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>优先级</label>
+                            <select id="backlog-priority">
+                                <option value="high">🔴 高</option>
+                                <option value="medium" selected>🟡 中</option>
+                                <option value="low">🟢 低</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>标题</label>
+                        <input type="text" id="backlog-title" placeholder="简短描述需求或Bug">
+                    </div>
+                    <div class="form-group">
+                        <label>详细描述</label>
+                        <textarea id="backlog-desc" placeholder="详细描述需求背景、Bug复现步骤等"></textarea>
+                    </div>
+                    
+                    <!-- 图片上传 -->
+                    <div class="form-group">
+                        <label>截图/附件</label>
+                        <div class="image-upload-area" id="image-upload-area" onclick="document.getElementById('image-input').click()">
+                            <div class="image-upload-icon">📷</div>
+                            <div class="image-upload-text">点击或拖拽上传图片</div>
+                            <div style="font-size:0.8em;color:#999;margin-top:4px;">支持 JPG、PNG、GIF，最多5张</div>
+                        </div>
+                        <input type="file" id="image-input" accept="image/*" multiple style="display:none" onchange="handleImageSelect(event)">
+                        <div class="image-preview-grid" id="image-preview-grid"></div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>报告人</label>
+                        <input type="text" id="backlog-reporter" placeholder="您的名字" value="业务端">
+                    </div>
+                    <div style="display:flex;gap:10px;">
+                        <button class="btn btn-green" onclick="submitBacklog()">提交</button>
+                        <button class="btn btn-white" onclick="hideAddBacklog()">取消</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 任务看板 -->
+            <div class="card full-width">
+                <div class="card-title">
+                    <span class="icon">📌</span>
+                    任务看板
+                </div>
+                <div class="kanban-board" id="kanban-board">
+                    <!-- 动态渲染 -->
+                </div>
+            </div>
+
+            <!-- 项目架构说明 -->
+            <div class="card full-width arch-section">
+                <div class="card-title">
+                    <span class="icon">🏗️</span>
+                    项目架构
+                </div>
+                <div class="arch-grid" id="arch-grid">
+                    <!-- 动态渲染 -->
+                </div>
+            </div>
+
+            <!-- 时间轴 -->
+            <div class="card full-width timeline-section">
+                <div class="card-title">
+                    <span class="icon">📅</span>
+                    项目时间轴
+                </div>
+                <div class="timeline-list" id="timeline-list">
+                    <!-- 动态渲染 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 提示消息 -->
+    <div class="toast" id="toast"></div>
+    
+    <!-- 图片预览弹窗 -->
+    <div class="image-modal" id="image-modal" onclick="closeImageModal()">
+        <button class="image-modal-close" onclick="closeImageModal()">×</button>
+        <img id="modal-image" src="" alt="预览">
+    </div>
+
+    <script>
+        // API 基础地址
+        const API_BASE = '/pmkanban/api';
+        
+        // 全局数据
+        let dashboardData = null;
+        let currentFilter = 'all';
+        let selectedImages = []; // 待上传的图片
+        let uploadedImageUrls = []; // 已上传的图片URL
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            initDragAndDropUpload();
+        });
+
+        // 加载数据
+        async function loadData() {
+            try {
+                const response = await fetch(`${API_BASE}/data`);
+                dashboardData = await response.json();
+                renderAll();
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('content').style.display = 'block';
+            } catch (err) {
+                console.error('加载失败:', err);
+                showToast('加载失败，请刷新重试', 'error');
+            }
+        }
+
+        // 渲染所有内容
+        function renderAll() {
+            renderEnvironments();
+            renderBacklog();
+            renderKanban();
+            renderArchitecture();
+            renderTimeline();
+        }
+
+        // 渲染环境信息
+        function renderEnvironments() {
+            if (!dashboardData.environments) return;
+            
+            const test = dashboardData.environments.test;
+            const prod = dashboardData.environments.prod;
+            
+            if (test) {
+                document.getElementById('test-name').textContent = test.name || '测试环境';
+                document.getElementById('test-status').textContent = test.status === 'running' ? '运行中' : '已停止';
+                document.getElementById('test-status').className = 'env-status ' + (test.status === 'running' ? 'running' : 'stopped');
+                document.getElementById('test-url').textContent = test.url;
+                document.getElementById('test-url').href = test.url;
+                document.getElementById('test-api').textContent = test.backend;
+                document.getElementById('test-api').href = test.backend;
+                document.getElementById('test-desc').textContent = test.description || '开发测试使用';
+            }
+            
+            if (prod) {
+                document.getElementById('prod-name').textContent = prod.name || '生产环境';
+                document.getElementById('prod-status').textContent = prod.status === 'running' ? '运行中' : '已停止';
+                document.getElementById('prod-status').className = 'env-status ' + (prod.status === 'running' ? 'running' : 'stopped');
+                document.getElementById('prod-url').textContent = prod.url;
+                document.getElementById('prod-url').href = prod.url;
+                document.getElementById('prod-api').textContent = prod.backend;
+                document.getElementById('prod-api').href = prod.backend;
+                document.getElementById('prod-desc').textContent = prod.description || '正式线上环境';
+            }
+        }
+
+        // 渲染需求池
+        function renderBacklog() {
+            const list = document.getElementById('backlog-list');
+            const backlog = dashboardData.backlog || [];
+            
+            // 过滤 - 只显示未分配的需求
+            let filtered = backlog.filter(i => !i.assignedToKanban);
+            if (currentFilter === 'bug') filtered = filtered.filter(i => i.type === 'bug');
+            else if (currentFilter === 'feature') filtered = filtered.filter(i => i.type === 'feature');
+            else if (currentFilter === 'high') filtered = filtered.filter(i => i.priority === 'high');
+            
+            document.getElementById('backlog-count').textContent = `未分配 ${filtered.length} 项`;
+            
+            if (filtered.length === 0) {
+                list.innerHTML = '<div class="empty-state">暂无未分配的需求或Bug<br><small>点击"提需求"按钮添加</small></div>';
+                return;
+            }
+            
+            list.innerHTML = filtered.map(item => `
+                <div class="backlog-item ${item.type}" data-id="${item.id}" draggable="true">
+                    <div class="backlog-header">
+                        <div class="backlog-title">${escapeHtml(item.title)}</div>
+                        <div class="backlog-actions">
+                            <span class="backlog-type ${item.type}">${item.type === 'bug' ? '🐛 Bug' : '✨ 需求'}</span>
+                            <button class="btn btn-sm btn-danger" onclick="deleteBacklog('${item.id}', event)">删除</button>
+                        </div>
+                    </div>
+                    ${item.description ? `<div class="backlog-desc">${escapeHtml(item.description)}</div>` : ''}
+                    ${item.images && item.images.length > 0 ? `
+                        <div class="backlog-images">
+                            ${item.images.map(img => `
+                                <img src="${img}" class="backlog-image" onclick="openImageModal('${img}')" alt="附件">
+                            `).join('')}
+                        </div>
+                    ` : ''}
+                    <div class="backlog-meta">
+                        <span class="priority-${item.priority}">${getPriorityLabel(item.priority)}</span>
+                        <span>📅 ${item.createdAt}</span>
+                        <span>👤 ${escapeHtml(item.reporter)}</span>
+                        ${item.assignee ? `<span>🎯 ${escapeHtml(item.assignee)}</span>` : ''}
+                    </div>
+                    <div class="mobile-actions">
+                        <button class="btn btn-blue" onclick="quickAssign('${item.id}', 'todo')">📋 待办</button>
+                        <button class="btn btn-green" onclick="quickAssign('${item.id}', 'in-progress')">🚀 开发</button>
+                    </div>
+                </div>
+            `).join('');
+            
+            // 初始化需求池拖拽
+            initBacklogDrag();
+        }
+
+        // 初始化需求池拖拽
+        function initBacklogDrag() {
+            const items = document.querySelectorAll('.backlog-item');
+            items.forEach(item => {
+                item.addEventListener('dragstart', handleBacklogDragStart);
+                item.addEventListener('dragend', handleBacklogDragEnd);
+            });
+        }
+
+        // 需求池拖拽开始
+        function handleBacklogDragStart(e) {
+            e.dataTransfer.setData('text/plain', e.target.dataset.id);
+            e.dataTransfer.setData('source', 'backlog');
+            e.target.classList.add('dragging');
+        }
+
+        // 需求池拖拽结束
+        function handleBacklogDragEnd(e) {
+            e.target.classList.remove('dragging');
+        }
+
+        // 渲染看板
+        function renderKanban() {
+            const board = document.getElementById('kanban-board');
+            const modules = dashboardData.modules || { zhang: [], he: [] };
+            
+            // 合并所有任务
+            const allTasks = [
+                ...modules.zhang.map(t => ({ ...t, assignee: '张总' })),
+                ...modules.he.map(t => ({ ...t, assignee: '何总' }))
+            ];
+            
+            const columns = [
+                { key: 'todo', title: '待办', class: 'col-todo' },
+                { key: 'in-progress', title: '进行中', class: 'col-progress' },
+                { key: 'review', title: '审核中', class: 'col-review' },
+                { key: 'done', title: '已完成', class: 'col-done' }
+            ];
+            
+            board.innerHTML = columns.map(col => {
+                const tasks = allTasks.filter(t => (t.status || 'todo') === col.key);
+                return `
+                    <div class="kanban-col ${col.class}" data-status="${col.key}">
+                        <div class="kanban-col-header">
+                            <span class="kanban-col-title">${col.title}</span>
+                            <span class="kanban-count">${tasks.length}</span>
+                        </div>
+                        <div class="kanban-cards" data-status="${col.key}">
+                            ${tasks.map(task => `
+                                <div class="kanban-card card-priority-${task.priority}" data-id="${task.id}">
+                                    <div class="kanban-card-title">${escapeHtml(task.name)}</div>
+                                    <div class="kanban-card-meta">
+                                        <span class="tag-assignee tag-${task.assignee === '张总' ? 'zhang' : 'he'}">${task.assignee}</span>
+                                        <span>📅 ${task.deadline || '无期限'}</span>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            // 初始化看板拖拽（Sortable）
+            initKanbanSortable();
+            // 初始化看板拖放接收（从需求池）
+            initKanbanDropZone();
+        }
+
+        // 初始化看板拖拽
+        function initKanbanSortable() {
+            document.querySelectorAll('.kanban-cards').forEach(el => {
+                new Sortable(el, {
+                    group: 'kanban',
+                    animation: 150,
+                    ghostClass: 'dragging',
+                    onEnd: function(evt) {
+                        const taskId = evt.item.dataset.id;
+                        const newStatus = evt.to.dataset.status;
+                        updateTaskStatus(taskId, newStatus);
+                    }
+                });
+            });
+        }
+
+        // 初始化看板拖放接收区（接收从需求池拖过来的）
+        function initKanbanDropZone() {
+            document.querySelectorAll('.kanban-col').forEach(col => {
+                col.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    col.style.background = '#e8ecff';
+                });
+                
+                col.addEventListener('dragleave', () => {
+                    col.style.background = '';
+                });
+                
+                col.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    col.style.background = '';
+                    
+                    const source = e.dataTransfer.getData('source');
+                    if (source === 'backlog') {
+                        const backlogId = e.dataTransfer.getData('text/plain');
+                        const status = col.dataset.status;
+                        assignBacklogToKanban(backlogId, status);
+                    }
+                });
+            });
+        }
+
+        // 渲染项目架构
+        function renderArchitecture() {
+            const grid = document.getElementById('arch-grid');
+            if (!grid) return;
+            
+            const archItems = [
+                {
+                    type: 'frontend',
+                    icon: '🎨',
+                    title: '前端 (Frontend)',
+                    content: `<ul>
+                        <li>React + TypeScript + Vite</li>
+                        <li>TailwindCSS 响应式设计</li>
+                        <li>ECharts 图表可视化</li>
+                        <li>移动端适配 (PWA)</li>
+                    </ul>`
+                },
+                {
+                    type: 'backend',
+                    icon: '⚙️',
+                    title: '后端 (Backend)',
+                    content: `<ul>
+                        <li>Node.js + Express + TypeScript</li>
+                        <li>TypeORM + PostgreSQL 15</li>
+                        <li>JWT 认证 + RBAC 权限</li>
+                        <li>RESTful API 设计</li>
+                    </ul>`
+                },
+                {
+                    type: 'data',
+                    icon: '🗄️',
+                    title: '数据层 (Data)',
+                    content: `<ul>
+                        <li>PostgreSQL 主数据库</li>
+                        <li>Redis 会话/缓存</li>
+                        <li>Multer 文件上传存储</li>
+                        <li>数据同步服务 DataSync</li>
+                    </ul>`
+                },
+                {
+                    type: 'deploy',
+                    icon: '🚀',
+                    title: '部署 & 运维',
+                    content: `<ul>
+                        <li>PM2 进程管理</li>
+                        <li>Nginx 反向代理</li>
+                        <li>GitHub Actions CI/CD</li>
+                        <li>飞书 Webhook 通知</li>
+                    </ul>`
+                },
+                {
+                    type: 'infra',
+                    icon: '☁️',
+                    title: '云基础设施',
+                    content: `<ul>
+                        <li>测试服务器: 124.223.139.116</li>
+                        <li>生产服务器: 47.116.126.16</li>
+                        <li>Lighthouse CVM 实例</li>
+                        <li>OpenCloudOS 9 系统</li>
+                    </ul>`
+                },
+                {
+                    type: 'team',
+                    icon: '👥',
+                    title: '团队协作',
+                    content: `<ul>
+                        <li>张总 (WorkBuddy): UI/AI/移动端</li>
+                        <li>何总 (Trae): B端/数据/企微</li>
+                        <li>GitHub 分支协作</li>
+                        <li>PMKanban 看板管理</li>
+                    </ul>`
+                }
+            ];
+            
+            grid.innerHTML = archItems.map(item => `
+                <div class="arch-card ${item.type}">
+                    <div class="arch-card-title">${item.icon} ${item.title}</div>
+                    <div class="arch-card-content">${item.content}</div>
+                </div>
+            `).join('');
+        }
+
+        // 渲染时间轴
+        function renderTimeline() {
+            const list = document.getElementById('timeline-list');
+            if (!list) return;
+            
+            const milestones = dashboardData.milestones || [];
+            const today = new Date().toISOString().split('T')[0];
+            
+            list.innerHTML = milestones.map(m => {
+                const isPast = m.date <= today;
+                const isFuture = m.date > today;
+                const cls = isPast ? 'past' : 'future';
+                return `
+                    <div class="timeline-item ${cls}">
+                        <div class="timeline-date">📅 ${m.date}</div>
+                        <div class="timeline-event">${m.event}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 将需求池项分配到看板
+        function assignBacklogToKanban(backlogId, status) {
+            const backlog = dashboardData.backlog || [];
+            const item = backlog.find(b => b.id === backlogId);
+            if (!item) return;
+            
+            // 创建新任务
+            const newTask = {
+                id: 'task-' + Date.now(),
+                name: item.title,
+                priority: item.priority,
+                status: status,
+                deadline: new Date().toISOString().split('T')[0],
+                description: item.description,
+                fromBacklog: backlogId
+            };
+            
+            // 默认分配给张总（可以根据规则调整）
+            dashboardData.modules.zhang = dashboardData.modules.zhang || [];
+            dashboardData.modules.zhang.push(newTask);
+            
+            // 标记需求已分配
+            item.assignedToKanban = true;
+            item.assignedStatus = status;
+            
+            renderAll();
+            showToast('需求已分配到看板');
+        }
+
+        // 快速分配（移动端用）
+        function quickAssign(backlogId, status) {
+            assignBacklogToKanban(backlogId, status);
+        }
+
+        // 更新任务状态
+        function updateTaskStatus(taskId, newStatus) {
+            ['zhang', 'he'].forEach(module => {
+                const task = dashboardData.modules[module]?.find(t => t.id == taskId);
+                if (task) {
+                    task.status = newStatus;
+                }
+            });
+        }
+
+        // 过滤需求池
+        function filterBacklog(type) {
+            currentFilter = type;
+            document.querySelectorAll('.backlog-filters .filter-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            renderBacklog();
+        }
+
+        // 显示添加表单
+        function showAddBacklog() {
+            document.getElementById('add-backlog-form').style.display = 'block';
+            document.getElementById('add-backlog-form').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // 隐藏添加表单
+        function hideAddBacklog() {
+            document.getElementById('add-backlog-form').style.display = 'none';
+            // 清空表单
+            document.getElementById('backlog-title').value = '';
+            document.getElementById('backlog-desc').value = '';
+            selectedImages = [];
+            uploadedImageUrls = [];
+            renderImagePreview();
+        }
+
+        // ========== 图片上传功能 ==========
+        
+        // 初始化拖拽上传
+        function initDragAndDropUpload() {
+            const uploadArea = document.getElementById('image-upload-area');
+            
+            uploadArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadArea.classList.add('dragover');
+            });
+            
+            uploadArea.addEventListener('dragleave', () => {
+                uploadArea.classList.remove('dragover');
+            });
+            
+            uploadArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+                
+                const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+                handleImageFiles(files);
+            });
+        }
+        
+        // 处理文件选择
+        function handleImageSelect(event) {
+            const files = Array.from(event.target.files);
+            handleImageFiles(files);
+        }
+        
+        // 处理图片文件
+        function handleImageFiles(files) {
+            if (selectedImages.length + files.length > 5) {
+                showToast('最多只能上传5张图片', 'error');
+                return;
+            }
+            
+            files.forEach(file => {
+                if (file.size > 5 * 1024 * 1024) {
+                    showToast(`${file.name} 超过5MB限制`, 'error');
+                    return;
+                }
+                
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    selectedImages.push({
+                        file: file,
+                        preview: e.target.result
+                    });
+                    renderImagePreview();
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+        
+        // 渲染图片预览
+        function renderImagePreview() {
+            const grid = document.getElementById('image-preview-grid');
+            grid.innerHTML = selectedImages.map((img, index) => `
+                <div class="image-preview-item">
+                    <img src="${img.preview}" alt="预览">
+                    <button type="button" class="image-preview-remove" onclick="removeImage(${index})">×</button>
+                </div>
+            `).join('');
+        }
+        
+        // 移除图片
+        function removeImage(index) {
+            selectedImages.splice(index, 1);
+            renderImagePreview();
+        }
+        
+        // 上传图片到服务器
+        async function uploadImages() {
+            if (selectedImages.length === 0) return [];
+            
+            const urls = [];
+            for (const img of selectedImages) {
+                try {
+                    const formData = new FormData();
+                    formData.append('image', img.file);
+                    
+                    const response = await fetch(`${API_BASE}/upload`, {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    const result = await response.json();
+                    if (result.success && result.url) {
+                        urls.push(result.url);
+                    }
+                } catch (err) {
+                    console.error('上传失败:', err);
+                }
+            }
+            return urls;
+        }
+
+        // 提交需求/Bug
+        async function submitBacklog() {
+            const type = document.getElementById('backlog-type').value;
+            const priority = document.getElementById('backlog-priority').value;
+            const title = document.getElementById('backlog-title').value.trim();
+            const description = document.getElementById('backlog-desc').value.trim();
+            const reporter = document.getElementById('backlog-reporter').value.trim() || '业务端';
+            
+            if (!title) {
+                showToast('请输入标题', 'error');
+                return;
+            }
+            
+            showToast('正在上传图片...');
+            
+            // 先上传图片
+            const imageUrls = await uploadImages();
+            
+            try {
+                const response = await fetch(`${API_BASE}/backlog/add`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        type, 
+                        priority, 
+                        title, 
+                        description, 
+                        reporter,
+                        images: imageUrls
+                    })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    showToast('添加成功');
+                    hideAddBacklog();
+                    // 更新本地数据
+                    dashboardData.backlog = dashboardData.backlog || [];
+                    dashboardData.backlog.unshift(result.item);
+                    renderBacklog();
+                } else {
+                    showToast(result.error || '添加失败', 'error');
+                }
+            } catch (err) {
+                console.error('添加失败:', err);
+                showToast('添加失败', 'error');
+            }
+        }
+        
+        // 删除需求池项
+        async function deleteBacklog(id, event) {
+            event.stopPropagation();
+            if (!confirm('确定要删除这条记录吗？')) return;
+            
+            try {
+                const response = await fetch(`${API_BASE}/backlog/delete`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    dashboardData.backlog = dashboardData.backlog.filter(b => b.id !== id);
+                    renderBacklog();
+                    showToast('删除成功');
+                } else {
+                    showToast(result.error || '删除失败', 'error');
+                }
+            } catch (err) {
+                console.error('删除失败:', err);
+                showToast('删除失败', 'error');
+            }
+        }
+
+        // 保存修改
+        async function saveChanges() {
+            try {
+                const response = await fetch(`${API_BASE}/save`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        modules: dashboardData.modules,
+                        backlog: dashboardData.backlog,
+                        milestones: dashboardData.milestones,
+                        message: '更新任务状态'
+                    })
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    showToast('保存成功' + (result.warning ? ' (Git同步失败)' : ''));
+                } else {
+                    showToast(result.error || '保存失败', 'error');
+                }
+            } catch (err) {
+                console.error('保存失败:', err);
+                showToast('保存失败', 'error');
+            }
+        }
+
+        // 刷新数据
+        function refreshData() {
+            document.getElementById('content').style.display = 'none';
+            document.getElementById('loading').style.display = 'block';
+            loadData();
+        }
+
+        // 显示提示
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast show ' + type;
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+        
+        // 打开图片预览
+        function openImageModal(src) {
+            const modal = document.getElementById('image-modal');
+            const img = document.getElementById('modal-image');
+            img.src = src;
+            modal.classList.add('show');
+        }
+        
+        // 关闭图片预览
+        function closeImageModal() {
+            document.getElementById('image-modal').classList.remove('show');
+        }
+
+        // 工具函数
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function getPriorityLabel(priority) {
+            const labels = { high: '🔴 高', medium: '🟡 中', low: '🟢 低' };
+            return labels[priority] || priority;
+        }
+    </script>
+</body>
+</html>
