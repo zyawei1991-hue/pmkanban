@@ -1,0 +1,6 @@
+node_modules/
+data/bugs.json
+data/dashboard.json
+uploads/
+*.bak
+.DS_Store
